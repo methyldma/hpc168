@@ -40,25 +40,27 @@
 #define PASSENGERS_OUT_HIGH_POS 8
 #define DATA_OFFSET 8
 
-#define STATUS_CODE_SENSOR_NOT_USED 0
-#define STATUS_CODE_SENSOR_GET_PASSENGERS_SUCCESS 1
-#define STATUS_CODE_SENSOR_ERROR 2
-#define STATUS_CODE_INTERNAL_ERROR 3
+#define STATUS_CODE_SENSOR_NOT_USED 0     
+#define STATUS_CODE_SENSOR_GET_PASSENGERS_SUCCESS 1    
+#define STATUS_CODE_SENSOR_ERROR 2      
+#define STATUS_CODE_INTERNAL_ERROR 3   
 
-#define SETTINGS [        \
-        .enable,          \
-        .quantitySensors, \
-        .baudrate,        \
-        .ignitionPin,     \
-        .levelOpenDoor    \
+#define SETTINGS [ \
+    .enable, \
+    .quantitySensors, \
+    .baudrate, \
+    .ignitionPin, \
+    .levelOpenDoor \
 ]
 
-new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1),
-                                        GetVarAddr(gState2), GetVarAddr(gState3),
-                                        GetVarAddr(gState4), GetVarAddr(gState5),
-                                        GetVarAddr(gState6), GetVarAddr(gState7)]
+new statesVarAddr[QUANTITY_DOOR_MAX] = [
+    GetVarAddr(gState0), GetVarAddr(gState1),
+    GetVarAddr(gState2), GetVarAddr(gState3),
+    GetVarAddr(gState4), GetVarAddr(gState5),
+    GetVarAddr(gState6), GetVarAddr(gState7)
+]
 
-    main()
+main()
 {
     new settings[SETTINGS];
     new sensorsSettings[SENSORS_SETTINGS];
@@ -87,7 +89,7 @@ new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1)
     {
         Diagnostics("hpc168: ignition-off");
         Delay(ERROR_DELAY_MS);
-        return;
+        return;        
     }
 
     Diagnostics("hpc168: ignition-on");
@@ -152,7 +154,7 @@ new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1)
         }
         else if (isDoorClosing(door, doorsCurrentStates, doorsPastStates))
         {
-            Diagnostics("hpc168: door %d close", door);
+            Diagnostics("hpc168: door %d close", door);  
             dataChanged = true;
 
             if (getState(door, statesReset) == STATE_RESET_ERROR)
@@ -175,15 +177,9 @@ new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1)
             dataArr{PASSENGERS_IN_LOW_POS + (door * DATA_OFFSET)} = currentPassengersIn & 0xFF;
             dataArr{PASSENGERS_IN_HIGH_POS + (door * DATA_OFFSET)} = (currentPassengersIn >> 8) & 0xFF;
             dataArr{PASSENGERS_OUT_LOW_POS + (door * DATA_OFFSET)} = currentPassengersOut & 0xFF;
-            dataArr{PASSENGERS_OUT_HIGH_POS + (door * DATA_OFFSET)} = (currentPassengersOut >> 8) & 0xFF;
+            dataArr{PASSENGERS_OUT_HIGH_POS + (door * DATA_OFFSET)} = (currentPassengersOut >> 8) & 0xFF;       
         }
     }
-
-    SetVar(gDoorsCurrentStates, doorsCurrentStates);
-    SetVar(gDoorsPastStates, doorsPastStates);
-    SetVar(gStatesReset, statesReset);
-
-    TagWriteArray(0x6A, dataArrSize, dataArr);
 
     if (dataChanged)
     {
@@ -192,9 +188,32 @@ new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1)
         Diagnostics("hpc168: sendData %d bts:", dataArrSize);
         DiagnosticsHex(dataArr, dataArrSize);
 
+        new arrEmpty{DATA_SERVER_SIZE_MAX};
+        new arrEmptySize;
+        arrEmpty{arrEmptySize++} = 0x0A;
+        for (new i = 0; (i < quantityDoors) && (i < QUANTITY_DOOR_MAX); i++)
+        {
+            arrEmpty{arrEmptySize++} = sensorsSettings.addresses{i};
+            arrEmpty{arrEmptySize++} = 0;
+            arrEmpty{arrEmptySize++} = 0;
+            arrEmpty{arrEmptySize++} = 0;
+            arrEmpty{arrEmptySize++} = 0;
+            arrEmpty{arrEmptySize++} = 0;
+            arrEmpty{arrEmptySize++} = 0;
+            arrEmpty{arrEmptySize++} = 0;
+        }
+        TagWriteArray(0x6A, arrEmptySize, arrEmpty);
         SavePoint();
+        TagWriteArray(0x6A, dataArrSize, dataArr);
+        TagWriteValue(0x62, 1);
+        SavePoint();
+        TagWriteValue(0x62, 0);
         TagWriteArray(0x6A, 0, dataArr);
     }
+
+    SetVar(gDoorsCurrentStates, doorsCurrentStates);
+    SetVar(gDoorsPastStates, doorsPastStates);
+    SetVar(gStatesReset, statesReset);
 }
 
 loadSettings(settings[SETTINGS], sensorsSettings[SENSORS_SETTINGS])
@@ -239,11 +258,11 @@ setState(pos, states, stateValue)
  */
 getState(pos, states)
 {
-    return getBit(states, pos);
+    return getBit(states, pos) ? true : false;
 }
 
 /**
- * @brief Функция-предикат. Перешла ли дверь из состояния "закрыта" в состояние "открыта"?
+ * @brief Функция-предикат. Перешла ли дверь из состояния "закрыта" в состояние "открыта"? 
  *        Фиксирует момент открытия двери.
  * @param[in] door Порядковый номер двери
  * @return true - дверь была открыта, false - дверь не была открыта
@@ -254,7 +273,7 @@ isDoorOpening(door, doorsCurrentStates, doorsPastStates)
 }
 
 /**
- * @brief Функция-предикат. Перешла ли дверь из состояния "открыта" в состояние "закрыта"?
+ * @brief Функция-предикат. Перешла ли дверь из состояния "открыта" в состояние "закрыта"? 
  *        Фиксирует момент закрывания двери.
  * @param[in] door Порядковый номер двери
  * @return true - дверь была закрыта, false - дверь не была закрыта
@@ -278,9 +297,9 @@ readDoorState(levelOpenDoor, pinDoor, &doorState)
         return false;
 
     if ((pinValue == LEVEL_PIN_HIGH) && (levelOpenDoor == LEVEL_DOOR_OPEN_HIGH) ||
-        (pinValue == LEVEL_PIN_LOW) && (levelOpenDoor == LEVEL_DOOR_OPEN_LOW))
+                            (pinValue == LEVEL_PIN_LOW) && (levelOpenDoor == LEVEL_DOOR_OPEN_LOW))  
         doorState = DOOR_OPEN;
-    else
+    else   
         doorState = DOOR_CLOSE;
 
     return true;

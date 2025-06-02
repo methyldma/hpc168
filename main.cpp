@@ -10,14 +10,14 @@
 //! Если определено - алгоритм подсчета количества пассажиров и запись данных в виде разницы между двумя циклами опроса датчика
 //#define ALGORITHM_DIFFERENCE
 
-#include "..\_libs\numeric\numeric.h"
-#include "..\_libs\numeric\numeric.cpp"
-#include "..\_libs\array\array.h"
-#include "..\_libs\array\array.cpp"
-#include "..\_libs\string\string.h"
-#include "..\_libs\string\string.cpp"
-#include "..\_libs\devinfo\devinfo.h"
-#include "..\_libs\devinfo\devinfo.cpp"
+#include "gs_el_lib\numeric\numeric.h"
+#include "gs_el_lib\numeric\numeric.cpp"
+#include "gs_el_lib\array\array.h"
+#include "gs_el_lib\array\array.cpp"
+#include "gs_el_lib\string\string.h"
+#include "gs_el_lib\string\string.cpp"
+#include "gs_el_lib\devinfo\devinfo.h"
+#include "gs_el_lib\devinfo\devinfo.cpp"
 
 //! Настройки порта 
 #define HPC168_BAUD_RATE                9600

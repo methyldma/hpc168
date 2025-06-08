@@ -53,12 +53,7 @@
         .levelOpenDoor    \
 ]
 
-new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1),
-                                        GetVarAddr(gState2), GetVarAddr(gState3),
-                                        GetVarAddr(gState4), GetVarAddr(gState5),
-                                        GetVarAddr(gState6), GetVarAddr(gState7)]
-
-    main()
+main()
 {
     new settings[SETTINGS];
     new sensorsSettings[SENSORS_SETTINGS];
@@ -133,8 +128,8 @@ new statesVarAddr[QUANTITY_DOOR_MAX] = [GetVarAddr(gState0), GetVarAddr(gState1)
             continue;
         }
 
-        setState(door, doorsPastStates, getState(door, doorsCurrentStates));
-        setState(door, doorsCurrentStates, doorNewState);
+        doorsPastStates = setState(door, doorsPastStates, getState(door, doorsCurrentStates));
+        doorsCurrentStates = setState(door, doorsCurrentStates, doorNewState);
 
         if (isDoorOpening(door, doorsCurrentStates, doorsPastStates))
         {
@@ -224,7 +219,7 @@ loadSettings(settings[SETTINGS], sensorsSettings[SENSORS_SETTINGS])
  * @param[in] pos Позиция флага
  * @param[in] states Переменная, содержащая флаги-статусы
  * @param[in] stateValue Значение флага-статуса
- * @return Значение флага-статуса
+ * @return Измененная переменная
  */
 setState(pos, states, stateValue)
 {
@@ -243,9 +238,10 @@ getState(pos, states)
 }
 
 /**
- * @brief Функция-предикат. Перешла ли дверь из состояния "закрыта" в состояние "открыта"?
- *        Фиксирует момент открытия двери.
+ * @brief Функция-предикат. Перешла ли дверь из состояния "закрыта" в состояние "открыта"? Фиксирует момент открытия двери.
  * @param[in] door Порядковый номер двери
+ * @param[in] doorsCurrentStates Переменная текущих статусов состояний дверей
+ * @param[in] doorsPastState Переменная предыдущих статусов состояний дверей
  * @return true - дверь была открыта, false - дверь не была открыта
  */
 isDoorOpening(door, doorsCurrentStates, doorsPastStates)
@@ -254,9 +250,10 @@ isDoorOpening(door, doorsCurrentStates, doorsPastStates)
 }
 
 /**
- * @brief Функция-предикат. Перешла ли дверь из состояния "открыта" в состояние "закрыта"?
- *        Фиксирует момент закрывания двери.
+ * @brief Функция-предикат. Перешла ли дверь из состояния "открыта" в состояние "закрыта"? Фиксирует момент закрывания двери.
  * @param[in] door Порядковый номер двери
+ * @param[in] doorsCurrentStates Переменная текущих статусов состояний дверей
+ * @param[in] doorsPastState Переменная предыдущих статусов состояний дверей
  * @return true - дверь была закрыта, false - дверь не была закрыта
  */
 isDoorClosing(door, doorsCurrentStates, doorsPastStates)
@@ -277,8 +274,8 @@ readDoorState(levelOpenDoor, pinDoor, &doorState)
     if (!readInputPin(pinDoor, pinValue))
         return false;
 
-    if ((pinValue == LEVEL_PIN_HIGH) && (levelOpenDoor == LEVEL_DOOR_OPEN_HIGH) ||
-        (pinValue == LEVEL_PIN_LOW) && (levelOpenDoor == LEVEL_DOOR_OPEN_LOW))
+    if (((pinValue == LEVEL_PIN_HIGH) && (levelOpenDoor == LEVEL_DOOR_OPEN_HIGH)) ||
+        ((pinValue == LEVEL_PIN_LOW) && (levelOpenDoor == LEVEL_DOOR_OPEN_LOW)))
         doorState = DOOR_OPEN;
     else
         doorState = DOOR_CLOSE;

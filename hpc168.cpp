@@ -1,453 +1,244 @@
 #ifndef HPC168_LIB
 #define HPC168_LIB
-//!{ ===========================================================================
-//!{ Драйвер HPC168 ============================================================
-//!{ ===========================================================================
 
 #include "hpc168.h"
-#include "gs_el_lib\numeric\numeric.h"
-#include "gs_el_lib\numeric\numeric.cpp"
-#include "gs_el_lib\array\array.h"
-#include "gs_el_lib\array\array.cpp"
-#include "gs_el_lib\string\string.h"
-#include "gs_el_lib\string\string.cpp"
-#include "gs_el_lib\diag\diag.h"
-#include "gs_el_lib\diag\diag.cpp"
+#include "_libs\array\array.h"
+#include "_libs\array\array.cpp"
+#include "_libs\string\string.h"
+#include "_libs\string\string.cpp"
 
-new client[HPC168_TRANSCEIVER_DATA];
-
-// Публичные функции
-/**
- * @brief Инициализировать порт для работы с HPC168
- * @param[in] baudrate Индекс открываемого порта
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168init(baudrate = HPC168_SPEED_9600)
-{
-    if (!hpc168isBaudRateValid(baudrate))
-        return HPC168_ERROR;
-
-    return PortInit(HPC168_PORT_NUMBER, baudrate, HPC168_PORT_BUFFER_SIZE, HPC168_PORT_STOPBITS_ONE, HPC168_PORT_PARITY_NONE);
-}
-
-/**
- * @brief Очистить регистры данных датчика
- * @param[in] address Адрес датчика
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168reset(address)
-{
-    if (!hpc168isAddrValid(address))
-    {
 #ifdef HPC168_DEBUG
-        Diagnostics("hpc168: invalid address %d", address);
+#include "_libs\diag\diag.h"
+#include "_libs\diag\diag.cpp"
 #endif
 
-        return HPC168_ERROR;
-    }
+new g_hpc168client[HPC168_TRANSCEIVER_DATA];
 
-    if (!hpc168getResponseToRequest(client, address, HPC168_REQUEST_COMMAND_RESET))
-        return HPC168_ERROR;
-
-    new valueReset;
-    if (!hpc168getStatusResetFromResponse(client, valueReset))
-        return HPC168_ERROR;
-
-    if (valueReset == HPC168_RESPONSE_RESET_OK)
-    {
-#ifdef HPC168_DEBUG
-        Diagnostics("hpc168: %d reset - ok", client);
-#endif
-
-        return HPC168_OK;
-    }
-
-    return HPC168_ERROR;
-}
-
-/**
- * @brief Очистить регистры данных датчика с последующим ожиданием
- * @param[in] address Адрес датчика
- * @param[in] waitTime Время ожидания в мс
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168resetAndWait(address, waitTime = HPC168_WAIT_TIME_MS)
+stock hpc168init(baudrate)
 {
-    if (!hpc168reset(address))
-        return HPC168_ERROR;
-
-    Delay(waitTime);
-
-    return HPC168_OK;
+    return PortInit(HPC168_PORT_NUMBER, baudrate, HPC168_PORT_BUFFER_SIZE, HPC168_PORT_STOPBITS, HPC168_PORT_PARITY) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Многократная попытка очистить регистры датчика
- * @param[in] address Адрес датчика
- * @param[in] waitTime Время ожидания в мс
- * @param[in] quantityAttempts Количество попыток
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168resetWithRetries(address, waitTime = HPC168_WAIT_TIME_MS, quantityAttempts = QUANTITY_ATTEMPTS_REQUEST_DEFAULT)
+stock hpc168reset(address,  quantityAttempts = HPC168_QUANTITY_ATTEMPTS_REQ_DEF)
 {
     for (new i = 0; i < quantityAttempts; i++)
     {
-        if (!hpc168resetAndWait(address, waitTime))
-            continue;
-        else
+        if (hpc168_reset(address))
             return HPC168_OK;
+
+        Delay(HPC168_WAIT_TIME_MS);
     }
 
     return HPC168_ERROR;
 }
 
-/**
- * @brief Получить данные о пассажирах с датчика
- * @param[in] address Адрес датчика
- * @param[out] passengersIn Значение вошедших пассажиров
- * @param[out] passengersOut Значение вышедших пассажиров
- * @param[in] swapPassengers Признак необходимости поменять местами значения вошедших/вышедших пассажиров
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getPassengers(address, &passengersIn, &passengersOut, swapPassengers = false)
-{
-    if (!hpc168isAddrValid(address))
-    {
-#ifdef HPC168_DEBUG
-        Diagnostics("hpc168: invalid address %d", address);
-#endif
-
-        return HPC168_ERROR;
-    }
-
-    if (!hpc168getResponseToRequest(client, address, HPC168_REQUEST_COMMAND_GET_PASSENGERS))
-        return HPC168_ERROR;
-
-    if (!hpc168getPassengersFromResponse(client, passengersIn, passengersOut))
-        return HPC168_ERROR;
-
-    if (swapPassengers)
-    {
-        new tmp;
-        tmp = passengersIn;
-        passengersIn = passengersOut;
-        passengersOut = tmp;
-    }
-
-#ifdef HPC168_DEBUG
-    Diagnostics("hpc168: %d", address);
-    Diagnostics("hpc168: passengersIn = %d, passengersOut = %d", passengersIn, passengersOut);
-#endif
-
-    return HPC168_OK;
-}
-
-/**
- * @brief Получить данные о пассажирах с датчика с последующим ожиданием
- * @param[in] address Адрес датчика
- * @param[out] passengersIn Значение вошедших пассажиров
- * @param[out] passengersOut Значение вышедших пассажиров
- * @param[in] swapPassengers Признак необходимости поменять местами значения вошедших/вышедших пассажиров
- * @param[in] waitTime Время ожидания в мс
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getPassengersAndWait(address, &passengersIn, &passengersOut, swapPassengers = false, waitTime = HPC168_WAIT_TIME_MS)
-{
-    if (!hpc168getPassengers(address, passengersIn, passengersOut, swapPassengers))
-        return HPC168_ERROR;
-
-    Delay(HPC168_WAIT_TIME_MS);
-
-    return HPC168_OK;
-}
-
-/**
- * @brief Многократная попытка получить данные о пассажирах с датчика
- * @param[in] address Адрес датчика
- * @param[out] passengersIn Значение вошедших пассажиров
- * @param[out] passengersOut Значение вышедших пассажиров
- * @param[in] swapPassengers Признак необходимости поменять местами значения вошедших/вышедших пассажиров
- * @param[in] waitTime Время ожидания в мс
- * @param[in] quantityAttempts Количество попыток
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getPassengersWithRetries(address, &passengersIn, &passengersOut, swapPassengers = false, waitTime = HPC168_WAIT_TIME_MS, quantityAttempts = QUANTITY_ATTEMPTS_REQUEST_DEFAULT)
+stock hpc168requestPassAmount(address, &passengersIn, &passengersOut, quantityAttempts = HPC168_QUANTITY_ATTEMPTS_REQ_DEF)
 {
     for (new i = 0; i < quantityAttempts; i++)
     {
-        if (!hpc168getPassengersAndWait(address, passengersIn, passengersOut, swapPassengers, waitTime))
-            continue;
-        else
+        if (hpc168_requestPasAmount(address, passengersIn, passengersOut))
             return HPC168_OK;
+ 
+        Delay(HPC168_WAIT_TIME_MS);
     }
 
     return HPC168_ERROR;
 }
 
-/**
- * @brief Проверить baudRate на корректность
- * @param[in] baudRate Скорость обмена данными, бит/с
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168isBaudRateValid(baudrate)
+stock hpc168isBaudRateValid(baudrate)
 {
-    new portSpeed[HPC168_PORT_AVAILABLE_SPEED_NUMS] = [
-        HPC168_SPEED_2400, HPC168_SPEED_4800,
-        HPC168_SPEED_9600, HPC168_SPEED_19200,
-        HPC168_SPEED_38400, HPC168_SPEED_57600,
-        HPC168_SPEED_115200
-    ];
-
-    for (new i; i < HPC168_PORT_AVAILABLE_SPEED_NUMS; i++)
-    {
-        if (baudrate == portSpeed[i])
-            return HPC168_OK;
-    }
-
-    return HPC168_ERROR;
+    return (searchLinear(g_hpc168portSpeed, sizeof(g_hpc168portSpeed), baudrate) >= 0) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Проверить адрес датчика на принадлежность к допустимому диапазону
- * @param[in] addr Адрес датчика
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168isAddrValid(addr)
+stock hpc168isAddrValid(addr)
 {
     return (addr >= HPC168_ADDRESS_MIN) && (addr <= HPC168_ADDRESS_MAX);
 }
 
-// Приватные функции
+//! @privatesection
 
-/**
- * @brief Получить ответ датчика на отправленную команду
- * @param[inout] obj Объект приемопередатчика
- * @param[in] address Адрес датчика
- * @param[in] command Команда датчику
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getResponseToRequest(obj[HPC168_TRANSCEIVER_DATA], address, command)
+stock hpc168_reset(address)
 {
-    hpc168sendCommand(obj, address, command);
-
-    if (!hpc168readBuf(obj))
-        return HPC168_ERROR;
-
-    obj.dataSize = asciiHexStr2array(obj.buf, obj.bufSize, HPC168_ASCII_DATA_POS, obj.data, HPC168_ADU_DATA_SIZE);
-
-    if (!hpc168isDataValid(obj))
+    if (!hpc168isAddrValid(address))
     {
-#ifdef HPC168_DEBUG
-        Diagnostics("hpc168: %d incorrect checksum", address);
-#endif
+        #ifdef HPC168_DEBUG
+        Diagnostics("hpc168: invalid address %d", address);
+        #endif
 
         return HPC168_ERROR;
     }
 
-#ifdef HPC168_DEBUG
-    hpc168viewDiagRcvData(obj);
-#endif
+    if (!hpc168_sendRequestGetResponse(g_hpc168client, address, HPC168_REQUEST_COMMAND_RESET))
+        return HPC168_ERROR;
+
+    new valueReset;
+    if (!hpc168_getStatResetFromResp(g_hpc168client, valueReset))
+        return HPC168_ERROR;
+
+    return (valueReset == HPC168_RESPONSE_RESET_OK) ? HPC168_OK : HPC168_ERROR;
+}
+
+stock hpc168_requestPasAmount(address, &passengersIn, &passengersOut)
+{
+    if (!hpc168isAddrValid(address))
+    {
+        #ifdef HPC168_DEBUG
+        Diagnostics("hpc168: invalid address %d", address);
+        #endif
+
+        return HPC168_ERROR;
+    }
+
+    if (!hpc168_sendRequestGetResponse(g_hpc168client, address, HPC168_REQUEST_COMMAND_GET_PASSENGERS) ||
+        !hpc168_getPasAmountFromResp(g_hpc168client, passengersIn, passengersOut))
+        return HPC168_ERROR;
 
     return HPC168_OK;
 }
 
-/**
- * @brief Сформировать и отправить запрос датчику
- * @param[inout] obj Объект приемопередатчика
- * @param[in] address Адрес датчика
- * @param[in] command Команда датчику
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168sendCommand(obj[HPC168_TRANSCEIVER_DATA], address, command)
+stock hpc168_sendRequestGetResponse(obj[HPC168_TRANSCEIVER_DATA], address, command)
+{
+    hpc168_sendCommand(obj, address, command);
+
+    if (!hpc168_readBuf(obj))
+        return HPC168_ERROR;
+
+    obj.dataSize = asciiHexStr2array(obj.data, obj.dataSize, HPC168_ASCII_DATA_POS, obj.data, HPC168_FRAME_DATA_SIZE);
+
+    if (!hpc168_isDataValid(obj))
+    {
+        #ifdef HPC168_DEBUG
+        Diagnostics("hpc168: %d incorrect checksum", address);
+        #endif
+        return HPC168_ERROR;
+    }
+
+    #ifdef HPC168_DEBUG
+    Diagnostics("hpc168: rxData");
+    DiagnosticsHex(obj.data, obj.dataSize);
+    #endif
+    return HPC168_OK;
+}
+
+stock hpc168_sendCommand(obj[HPC168_TRANSCEIVER_DATA], address, command)
 {
     new len = 0;
     obj.dataSize = 0;
+    if((obj.dataSize + HPC168_ASCII_FRAME_REQUEST_SIZE) > HPC168_ASCII_FRAME_DATA_SIZE)
+        return HPC168_ERROR;
 
-    obj.data{obj.dataSize++} = address >> 8;
-    obj.data{obj.dataSize++} = address & 0xFF;
+    
+    obj.data{obj.dataSize++} = HPC168_ASCII_START_SYMBOL;
+
+    num16bit2arrayBe(address, obj.data, obj.dataSize, HPC168_ASCII_FRAME_DATA_SIZE);
+    obj.dataSize += HPC168_FRAME_ADDRESS_LEN;
     obj.data{obj.dataSize++} = command & 0xFF;
     obj.data{obj.dataSize++} = len & 0xFF;
 
     new checksum;
-    if (!hpc168checksumCalc(obj.data, obj.dataSize, checksum))
+    if (!hpc168_checksumCalc(obj.data, obj.dataSize, checksum, HPC168_ASCII_FRAME_START_POS))
+        return HPC168_ERROR;
+
+    if(obj.dataSize >= HPC168_ASCII_FRAME_DATA_SIZE)
         return HPC168_ERROR;
 
     obj.data{obj.dataSize++} = checksum;
 
-    if (!toAsciiHex(obj.data, HPC168_ADU_DATA_SIZE, obj.dataSize))
+    if (!toAsciiHex(obj.data, HPC168_ASCII_FRAME_DATA_SIZE, HPC168_FRAME_REQUEST_SIZE, HPC168_ASCII_FRAME_START_POS))
         return HPC168_ERROR;
 
-    obj.dataSize += obj.dataSize;
+    obj.dataSize = (obj.dataSize - HPC168_ASCII_START_SYMBOL_LEN) * HPC168_1BYTE_IN_ASCII_SIZE + HPC168_ASCII_START_SYMBOL_LEN;
+    
+    if(obj.dataSize >= HPC168_ASCII_FRAME_DATA_SIZE)
+        return HPC168_ERROR;
 
-    obj.bufSize = 0;
+    obj.data{obj.dataSize++} = HPC168_ASCII_END_SYMBOL;
 
-    obj.buf{obj.bufSize++} = HPC168_ASCII_START_SYMBOL;
-    obj.bufSize += insertArrayStr(obj.buf, HPC168_ASCII_DATA_POS, HPC168_PORT_BUFFER_SIZE, obj.data, obj.dataSize);
-    obj.buf{obj.bufSize++} = HPC168_ASCII_END_SYMBOL;
+    #ifdef HPC168_DEBUG
+    Diagnostics("hpc168: txBuf");
+    DiagnosticsHex(obj.data, obj.dataSize);
+    #endif
 
-#ifdef HPC168_DEBUG
-    hpc168viewDiagRqBuf(obj);
-#endif
+    if(obj.dataSize != HPC168_ASCII_FRAME_REQUEST_SIZE)
+        return HPC168_ERROR;
 
-    PortWrite(HPC168_PORT_NUMBER, obj.buf, obj.bufSize);
-
-    return HPC168_OK;
+    return (PortWrite(HPC168_PORT_NUMBER, obj.data, obj.dataSize) == obj.dataSize) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Получить от датчика данные в буфер
- * @param[inout] obj Объект приемопередатчика
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168readBuf(obj[HPC168_TRANSCEIVER_DATA])
+stock hpc168_readBuf(obj[HPC168_TRANSCEIVER_DATA])
 {
     new byte;
-    obj.bufSize = 0;
-
-    if (!PortRead(HPC168_PORT_NUMBER, byte, HPC168_PORT_TIMEOUT))
-        return HPC168_ERROR;
-
-    if ((byte & 0xFF) != HPC168_ASCII_START_SYMBOL)
-        return HPC168_ERROR;
-
-    obj.buf{obj.bufSize++} = byte & 0xFF;
-
-    for (; (obj.bufSize < HPC168_PORT_BUFFER_SIZE) || (obj.buf{obj.bufSize} != HPC168_ASCII_END_SYMBOL); obj.bufSize++)
+    do
     {
-        if (PortRead(HPC168_PORT_NUMBER, byte, HPC168_PORT_TIMEOUT))
-            obj.buf{obj.bufSize} = byte & 0xFF;
-        else
+        if (!PortRead(HPC168_PORT_NUMBER, byte, HPC168_PORT_TIMEOUT))
+            return HPC168_ERROR;
+
+    } while((byte & 0xFF) != HPC168_ASCII_START_SYMBOL);
+
+    obj.dataSize = 0;
+
+    obj.data{obj.dataSize++} = byte & 0xFF;
+
+    for (; (obj.dataSize < HPC168_ASCII_FRAME_DATA_SIZE) && (obj.data{obj.dataSize} != HPC168_ASCII_END_SYMBOL); obj.dataSize++)
+    {
+        if (!PortRead(HPC168_PORT_NUMBER, byte, HPC168_PORT_TIMEOUT))
             break;
+
+        obj.data{obj.dataSize} = byte & 0xFF;
     }
 
-    if (obj.bufSize == 0)
-        return HPC168_ERROR;
-
-#ifdef HPC168_DEBUG
-    hpc168viewDiagRcvBuf(obj);
-#endif
+    #ifdef HPC168_DEBUG
+    Diagnostics("hpc168: rxBuf");
+    DiagnosticsHex(obj.data, obj.dataSize);
+    #endif
 
     return HPC168_OK;
 }
 
-/**
- * @brief Вычислить контрольную сумму принятого пакета данных от датчика
- * @param[in] data Массив с пакетом данных
- * @param[in] dataSize Размер массива с пакетом данных
- * @return checksum Контрольная сумма
- */
-hpc168checksumCalc(const data{}, dataSize, &checksum)
+stock hpc168_checksumCalc(const data{}, dataSize, &checksum, start = 0)
 {
-    if ((dataSize == 0) || (dataSize > HPC168_ADU_DATA_SIZE))
+    if ((dataSize <= 0) || (dataSize > HPC168_ASCII_FRAME_DATA_SIZE))
         return HPC168_ERROR;
 
-    checksum = arrayPlusStr(data, dataSize - 1) & 0xFF;
+    checksum = arrayPlusStr(data, dataSize, start) & 0xFF;
 
     return HPC168_OK;
 }
 
-/**
- * @brief Проверить пакет данных от датчика на корректность
- * @param[in] obj Объект приемопередатчика
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168isDataValid(const obj[HPC168_TRANSCEIVER_DATA])
+stock hpc168_isDataValid(const obj[HPC168_TRANSCEIVER_DATA])
 {
-    if ((obj.dataSize != HPC168_ADU_RESPONSE_DATA_SIZE_MIN) && (obj.dataSize != HPC168_ADU_RESPONSE_DATA_SIZE_MAX))
+    if ((obj.dataSize != HPC168_RESPONSE_RESET_DATA_SIZE) && (obj.dataSize != HPC168_RESPONSE_GET_PAS_DATA_SIZE))
         return HPC168_ERROR;
 
     new checksum;
-    if (!hpc168checksumCalc(obj.data, obj.dataSize, checksum))
+    if (!hpc168_checksumCalc(obj.data, (obj.dataSize - HPC168_FRAME_DATA_CHECKSUM_LEN), checksum))
         return HPC168_ERROR;
 
-    return (checksum == obj.data{obj.dataSize - 1}) ? HPC168_OK : HPC168_ERROR;
+    return (checksum == obj.data{obj.dataSize - HPC168_FRAME_DATA_CHECKSUM_LEN}) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Получить код команды из принятого пакета данных датчика
- * @param[in] obj Объект приемопередатчика
- * @param[out] command Код команды при успешном возврате
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getCommandFromResponse(const obj[HPC168_TRANSCEIVER_DATA], &command)
+stock hpc168_getCmdFromResp(const obj[HPC168_TRANSCEIVER_DATA], &command)
 {
-    return array2num8unSign(obj.data, HPC168_ADU_COMMAND_POS, obj.dataSize, command);
+    return array2num8unSign(obj.data, HPC168_FRAME_COMMAND_POS, obj.dataSize, command) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Получить статус сброса из принятого пакета данных датчика
- * @param[in] obj Объект приемопередатчика
- * @param[out] statusReset Статус сброса
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getStatusResetFromResponse(const obj[HPC168_TRANSCEIVER_DATA], &statusReset)
+stock hpc168_getStatResetFromResp(const obj[HPC168_TRANSCEIVER_DATA], &statusReset)
 {
     new command;
-    if (!hpc168getCommandFromResponse(obj, command))
+    if (!hpc168_getCmdFromResp(obj, command) || (command != HPC168_RESPONSE_COMMAND_RESET))
         return HPC168_ERROR;
 
-    if (command != HPC168_RESPONSE_COMMAND_RESET)
-        return HPC168_ERROR;
-
-    return array2num8unSign(obj.data, HPC168_ADU_STATUS_RESET_POS, obj.dataSize, statusReset)
+    return array2num8unSign(obj.data, HPC168_FRAME_STATUS_RESET_POS, obj.dataSize, statusReset) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Получить значения вошедших/вышедших пассажиров из принятого пакета данных датчика
- * @param[in] obj Объект приемопередатчика
- * @param[out] passengersIn Вошедшие пассажиры
- * @param[out] passengersOut Вышедшие пассажиры
- * @return HPC168_OK - успешно, HPC168_ERROR - ошибка
- */
-hpc168getPassengersFromResponse(const obj[HPC168_TRANSCEIVER_DATA], &passengersIn, &passengersOut)
+stock hpc168_getPasAmountFromResp(const obj[HPC168_TRANSCEIVER_DATA], &passengersIn, &passengersOut)
 {
     new command;
-    if (!hpc168getCommandFromResponse(obj, command))
+    if (!hpc168_getCmdFromResp(obj, command) || (command != HPC168_RESPONSE_COMMAND_GET_PASSENGERS))
         return HPC168_ERROR;
 
-    if (command != HPC168_RESPONSE_COMMAND_GET_PASSENGERS)
-        return HPC168_ERROR;
-
-    return (array2num32beSign(obj.data, HPC168_ADU_DATA_PASSENGERS_IN_POS, obj.dataSize, passengersIn)) &&
-           (array2num32beSign(obj.data, HPC168_ADU_DATA_PASSENGERS_OUT_POS, obj.dataSize, passengersOut))
+    return (array2num32beSign(obj.data, HPC168_FRAME_DATA_PASSENGERS_IN_POS, obj.dataSize, passengersIn) &&
+           array2num32beSign(obj.data, HPC168_FRAME_DATA_PASSENGERS_OUT_POS, obj.dataSize, passengersOut)) ? HPC168_OK : HPC168_ERROR;
 }
 
-/**
- * @brief Отобразить принятый буфер в диагностику
- * @param[in] obj Объект приемопередатчика
- */
-hpc168viewDiagRcvBuf(const obj[HPC168_TRANSCEIVER_DATA])
-{
-    diagAr(obj.buf, obj.bufSize, "hpc168: rxBuf", false);
-}
-
-/**
- * @brief Отобразить отправляемый буфер в диагностику
- * @param[in] obj Объект приемопередатчика
- */
-hpc168viewDiagRqBuf(const obj[HPC168_TRANSCEIVER_DATA])
-{
-    diagAr(obj.buf, obj.bufSize, "hpc168: txBuf", false);
-}
-
-/**
- * @brief Отобразить принятые данные в диагностику
- * @param[in] obj Объект приемопередатчика
- */
-hpc168viewDiagRcvData(const obj[HPC168_TRANSCEIVER_DATA])
-{
-    diagAr(obj.data, obj.dataSize, "hpc168: rxData", false);
-}
-
-/**
- * @brief Отобразить отправляемые данные в диагностику
- * @param[in] obj Объект приемопередатчика
- */
-hpc168viewDiagRqData(const obj[HPC168_TRANSCEIVER_DATA])
-{
-    diagAr(obj.data, obj.dataSize, "hpc168_txData", false);
-}
-
-//!} Конец драйвера HPC168_LIB =================================================
-//!} ===========================================================================
 #endif // HPC168_LIB
